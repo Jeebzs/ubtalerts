@@ -1,0 +1,46 @@
+name: Build IPA for Sideloadly
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: unzip -q -o UBTAlerts.zip
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate and check project
+        working-directory: UBTAlerts
+        run: |
+          mkdir -p Support
+          xcodegen generate
+
+      - name: Build
+        working-directory: UBTAlerts
+        run: |
+          xcodebuild -project UBTAlerts.xcodeproj -scheme UBTAlerts \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package .ipa
+        working-directory: UBTAlerts
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/UBTAlerts.app Payload/
+          codesign --force --sign - --timestamp=none Payload/UBTAlerts.app
+          zip -qry ../UBTAlerts-ios-unsigned-v1.3.0.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UBTAlerts-ipa
+          path: UBTAlerts-ios-unsigned-v1.3.0.ipa
